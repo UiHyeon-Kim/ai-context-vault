@@ -90,7 +90,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install hash-pinned audit tool
-        run: python -m pip install --require-hashes --only-binary=:all: -r requirements/pip-audit-linux-py312.txt
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all: -r requirements/pip-audit-linux-py312.txt
       - name: Audit pinned dependencies (known advisories only)
         shell: bash
         run: |
