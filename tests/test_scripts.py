@@ -522,6 +522,28 @@ class RepoConsistencyTests(unittest.TestCase):
         tomllib.loads((ROOT / "examples/codex-mcp.toml").read_text(encoding="utf-8"))
         plistlib.loads((ROOT / "examples/com.example.ai-vault-tunnel.plist").read_bytes())
 
+    def test_shared_http_examples_agree(self):
+        examples = ROOT / "examples"
+        url = "http://127.0.0.1:47820/mcp"
+        codex = tomllib.loads((examples / "codex-http-mcp.toml").read_text(encoding="utf-8"))["mcp_servers"]["basic-memory"]
+        self.assertEqual(codex["url"], url)
+        self.assertNotIn("command", codex)
+        desktop = json.loads((examples / "claude-proxy-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["basic-memory"]
+        self.assertEqual(desktop["command"], "/usr/bin/env")
+        self.assertEqual(desktop["args"][0], "-i")
+        self.assertEqual(desktop["args"][-2:], ["--transport=streamablehttp", url])
+        tunnel = json.loads((examples / "tunnel-http-profile.json").read_text(encoding="utf-8"))["mcp"]
+        self.assertEqual(tunnel["server_urls"], [{"channel": "main", "url": url}])
+        self.assertEqual(tunnel["startup_wait_timeout"], "60s")
+        self.assertNotIn("commands", tunnel)
+        service = plistlib.loads((examples / "com.example.ai-vault-http.plist").read_bytes())
+        self.assertEqual(service["ProgramArguments"][1:], [
+            "mcp", "--transport", "streamable-http", "--host", "127.0.0.1",
+            "--port", "47820", "--path", "/mcp", "--project", "ai-vault",
+        ])
+        self.assertTrue(service["RunAtLoad"])
+        self.assertTrue(service["KeepAlive"])
+
     def test_example_project_ids_agree(self):
         ids = {
             json.loads((ROOT / "examples/claude-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["basic-memory"]["args"][-1],

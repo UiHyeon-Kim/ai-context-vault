@@ -1,0 +1,5 @@
+# Alternative to codex-mcp.toml; replace only this MCP server table.
+[mcp_servers.basic-memory]
+url = "http://127.0.0.1:47820/mcp"
+startup_timeout_sec = 120
+tool_timeout_sec = 120
