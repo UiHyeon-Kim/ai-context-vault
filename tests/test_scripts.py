@@ -129,6 +129,73 @@ class DoctorTests(unittest.TestCase):
         prof.update(over)
         return self.write_json("profile.json", prof)
 
+    def test_shared_http_codex_accepts_local_url_and_rejects_unsafe_urls(self):
+        good = "http://127.0.0.1:47820/mcp"
+        p = self.tmp / "codex.toml"
+        for url in (good, "http://0.0.0.0:47820/mcp", "http://example.invalid:47820/mcp",
+                    "http://127.0.0.1:47820/mcp?token=synthetic", "http://127.0.0.1:99999/mcp",
+                    "http://@127.0.0.1:47820/mcp"):
+            p.write_text('[mcp_servers.basic-memory]\nurl = ' + json.dumps(url), encoding="utf-8")
+            code, out = self.doctor(p)
+            self.assertEqual(code, int(url != good), out)
+            self.assertNotIn("synthetic", out)
+        p.write_text('[mcp_servers.basic-memory]\nurl = "' + good + '"\ncommand = "fake"', encoding="utf-8")
+        self.assertEqual(self.doctor(p)[0], 1)
+
+    def test_shared_http_tunnel_accepts_main_and_rejects_duplicate(self):
+        binding = {"channel": "main", "url": "http://127.0.0.1:47820/mcp"}
+        data = {"server_urls": [binding], "startup_wait_timeout": "60s"}
+        code, out = self.doctor(self.tunnel_profile(mcp=data))
+        self.assertEqual(code, 0, out)
+        data["commands"] = [{"channel": "main", "command": f'"{FAKE_BIN}" mcp --project ai-vault'}]
+        self.assertEqual(self.doctor(self.tunnel_profile(mcp=data))[0], 1)
+        self.assertEqual(self.doctor(self.tunnel_profile(mcp={"server_urls": []}))[0], 1)
+
+    @unittest.skipUnless(os.name == "posix", "macOS 중계 경로 예시")
+    def test_shared_http_bridge_checks_isolated_home_and_url_without_running_it(self):
+        home = self.tmp / "bridge-home"
+        home.mkdir()
+        home.chmod(0o700)
+        proxy = self.tmp / "mcp-proxy"
+        proxy.touch()
+        args = ["-i", f"HOME={home}", "PATH=/usr/bin:/bin", "LANG=en_US.UTF-8",
+                str(proxy), "--transport=streamablehttp", "http://127.0.0.1:47820/mcp"]
+        data = {"mcpServers": {"basic-memory": {"command": "/usr/bin/env", "args": args}}}
+        code, out = self.doctor(self.write_json("bridge.json", data))
+        self.assertEqual(code, 0, out)
+        args[0] = "-v"
+        self.assertEqual(self.doctor(self.write_json("bridge.json", data))[0], 1)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX 권한 검사")
+    def test_existing_log_permissions_warn(self):
+        folder = self.tmp / "log-dir"
+        folder.mkdir()
+        folder.chmod(0o755)
+        log = folder / "output.log"
+        log.touch()
+        log.chmod(0o644)
+        p = self.tmp / "logs.plist"
+        p.write_bytes(plistlib.dumps({"ProgramArguments": [FAKE_BIN], "StandardOutPath": str(log)}))
+        code, out = self.doctor(p)
+        self.assertEqual(code, 0, out)
+        self.assertIn("로그 파일 권한이 넓음", out)
+        self.assertIn("로그 디렉터리 권한이 넓음", out)
+
+    def test_shared_http_launchagent_checks_bind_and_project(self):
+        p = self.tmp / "http.plist"
+        args = [FAKE_BIN, "mcp", "--transport", "streamable-http", "--host", "127.0.0.1",
+                "--port", "47820", "--project", "ai-vault"]
+        data = {"ProgramArguments": args, "Umask": 63}
+        p.write_bytes(plistlib.dumps(data))
+        self.assertEqual(self.doctor(p)[0], 0)
+        args[5] = "0.0.0.0"
+        args[-1] = "other"
+        p.write_bytes(plistlib.dumps(data))
+        code, out = self.doctor(p)
+        self.assertEqual(code, 1, out)
+        self.assertIn("127.0.0.1", out)
+        self.assertIn("--project 대상 불일치", out)
+
     def test_tunnel_profile_ok(self):
         code, out = self.doctor(self.tunnel_profile())
         self.assertEqual(code, 0, out)

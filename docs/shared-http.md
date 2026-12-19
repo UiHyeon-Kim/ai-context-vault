@@ -76,11 +76,12 @@ claude mcp add --transport http --scope user basic-memory http://127.0.0.1:47820
 
 ### Claude Desktop
 
-로컬 설정의 stdio 방식은 유지하되 Basic Memory 대신 `mcp-proxy`를 실행합니다. 사례에서는 0.15.2를 전용 가상환경에 설치했습니다. 아래 설치 예시는 Python 3.12 기준입니다. 배포 전에 의존성을 검토·잠그고 설치 버전과 잠금 파일을 보관하세요. 최상위 패키지 버전 고정만으로 전이 의존성이 모두 고정되지는 않습니다.
+로컬 설정의 stdio 방식은 유지하되 Basic Memory 대신 `mcp-proxy`를 실행합니다. 사례에서는 0.15.2를 전용 가상환경에 설치했습니다. 아래 설치 예시는 Python 3.12 기준입니다. Apple Silicon macOS + Python 3.12용 [해시 고정 의존성 목록](../requirements/mcp-proxy-macos-arm64-py312.txt)을 저장소 루트에서 사용합니다. 기존 설치를 덮어쓰지 말고 새 전용 환경을 만드세요. Intel Mac 또는 다른 Python 버전은 별도로 잠금·검증해야 합니다.
 
 ```sh
 python3.12 -m venv "/ABSOLUTE/PATH/bridge-venv"
-"/ABSOLUTE/PATH/bridge-venv/bin/python" -m pip install 'mcp-proxy==0.15.2'
+"/ABSOLUTE/PATH/bridge-venv/bin/python" -m pip install --require-hashes \
+  --only-binary=:all: -r requirements/mcp-proxy-macos-arm64-py312.txt
 mkdir -p "/ABSOLUTE/PATH/bridge-home"
 chmod 700 "/ABSOLUTE/PATH/bridge-home"
 "/ABSOLUTE/PATH/bridge-venv/bin/mcp-proxy" --help
@@ -113,6 +114,18 @@ lsof -nP -iTCP:47820 -sTCP:LISTEN
 `ps`의 RSS 단위는 KiB입니다. 실행 이름이 Python으로 보일 수도 있어 PID·부모·인수를 로컬에서 구분하고, macOS physical footprint는 동일 기준으로 별도 측정합니다. 환경 변수·전체 명령행·비밀값은 공유하지 않습니다.
 
 HTTP는 **127.0.0.1에만 바인딩**합니다. 1.1.0의 HTTP 서버에는 자체 인바운드 인증이 없으므로 루프백도 신뢰할 수 없는 로컬 프로세스에 대한 인증 경계가 아닙니다. 외부에 신규 포트를 공개하거나 인증을 우회하지 않습니다. 기존 터널의 최소 권한, 비밀 파일 0600 및 상위 디렉터리 0700을 유지합니다. 실제 토큰·개인 노트·백업은 이 저장소에 커밋하지 않습니다.
+
+### 설치 의존성과 권한 추가 점검
+
+- 정책: 개인 단일 사용자·신뢰하는 앱에만 적용합니다. 프로젝트 제한은 OS 접근 제어 또는 사용자별 인증이 아닙니다. 쓰기 권한이 있는 클라이언트는 노트를 수정하거나 삭제할 수 있으므로 신뢰하지 않는 앱·사용자와 서버를 공유하지 않습니다.
+- Basic Memory 1.1.0은 루프백 HTTP에서 Host/Origin 검증을 활성화합니다. 운영 전 개인 정보 없는 임시 Vault 두 개로 정상 초기화·읽기, 허용되지 않은 Host/Origin 요청 거절, 다른 프로젝트의 데이터가 반환·변경되지 않는지 확인합니다. 단순 project 인수는 서버 제한으로 고정될 수 있어 명시적 project/path 요청도 함께 확인합니다. 실제 운영 데이터에 삭제·침투 시험을 하지 않습니다. 결과는 정상 허용과 거절을 구분해 기록합니다.
+- 공유 서버의 프로젝트 제한과 실제 도구 목록을 대조하고, 프로젝트 삭제가 비활성인지 확인합니다. 읽기 전용 사용이 목표라면 Basic Memory의 read_only 설정을 검토하되 전체 공유 서버에 영향을 주므로 기존 쓰기 기능을 유지해야 할 때는 승인 없이 변경하지 않습니다.
+- [터널 권한 안내](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)에 따라 조직·워크스페이스 연결 범위와 런타임 Read/Use 권한, ChatGPT 커넥터의 도구 승인·쓰기/삭제 권한을 각각 확인합니다. 터널 연결 성공이 곧 적절한 권한 설정을 뜻하지 않습니다.
+- 비공개 로그 디렉터리는 0700, 기존 로그 파일은 0600으로 확인합니다. LaunchAgent Umask 077은 새 파일의 권한에만 영향을 주므로 기존 파일도 확인합니다. 로그 전문, 요청 본문, 세션 ID, 키는 공개하지 않습니다.
+- `vault_doctor.py --config`는 JSON/TOML/plist의 예시 HTTP URL, 중계, 터널 main 채널 및 바인딩을 정적으로 검사합니다. 연결하거나 권한·서버 버전·프로젝트 제한을 실제 검증하지 않습니다. 일반 YAML은 JSON 호환 형식만 지원하며 임의 명령을 실행하지 않습니다.
+- 잠금 갱신은 [입력 파일](../requirements/mcp-proxy.in)을 기준으로 별도 검토합니다. 예: `uv pip compile --python-version 3.12 --python-platform aarch64-apple-darwin --generate-hashes --only-binary :all: requirements/mcp-proxy.in -o requirements/mcp-proxy-macos-arm64-py312.txt`. 해시를 검증해 설치하고 `pip check`, `pip-audit -r requirements/mcp-proxy-macos-arm64-py312.txt --require-hashes --disable-pip`를 실행합니다. 취약점 검색은 알려진 공지에 한정되며 설치된 전체 시스템에 대한 안전 보장이 아닙니다.
+
+2026-12-20 격리 Linux/Python 3.12·Basic Memory 1.1.0 검증: 임시 Vault 두 개를 등록하고 서버를 하나로 제한한 결과 정상 읽기 성공, 외부 Host 421·Origin 403, 다른 프로젝트의 한정 경로 읽기·쓰기 오류 및 파일 미생성을 확인했습니다. 단순 project 인수만 다른 경우 제한된 프로젝트 본문이 반환됐으며 다른 프로젝트의 본문은 반환되지 않았습니다. 이는 한 환경의 결과로 macOS 실제 앱·터널·모든 도구에 대한 권한 보장은 아닙니다.
 
 ## 운영 측정과 검증 범위
 
