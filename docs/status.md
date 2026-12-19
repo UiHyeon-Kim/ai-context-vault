@@ -3,9 +3,11 @@
 문서 점검일 2026-10-31. 아래 과거 실행 결과는 각 확인일의 기록이며 현재 버전의 성공으로 읽지 않음
 
 2026-11-15: ChatGPT 실사용 연결에서 구형 도구가 노출되어 `Unknown tool` 오류 발생 후 `bm_*` 12개로 갱신됨. `ai-vault` 프로젝트 목록·README·한글 텍스트 검색·쓰기·수정·재조회 성공. 실제 갱신 트리거, 재접속·재부팅 후 상태, 다른 AI 앱은 미확인. [장애 복구 절차](troubleshooting.md#basic-memory-10-전환-후-unknown-tool) 및 [도구 버전 검증](basic-memory-compatibility.md) 참조.
-이번 저장소 변경에서는 1.0.0(Ubuntu) 필수 CI, 최신 버전 주간 계약 검사(실패 감지용), 구버전 참고 테스트로 전환. PR의 실제 CI 결과는 별도 확인해야 하며 ChatGPT 플러그인 스키마 캐시까지 자동 검사하지는 못한다.
+이번 저장소 변경에서는 Basic Memory 1.1.0(Ubuntu) 필수 CI, 최신 버전 주간 계약 검사(실패 감지용), 구버전 참고 테스트로 전환. PR의 실제 CI 결과는 별도 확인해야 하며 ChatGPT 플러그인 스키마 캐시까지 자동 검사하지는 못한다.
 
 2026-10-31: [Basic Memory 1.0.0 격리 호환성 시험](basic-memory-compatibility.md)에서 CLI 14통과·1경고, MCP 10통과·1경고, 단위 테스트 56개 통과. 경고는 임베딩을 못 받는 조건의 기본 검색이며 텍스트 검색·저장·재조회는 통과함. 기존 CI·클라이언트 시험의 버전을 현재 결과로 대체하지 않음
+
+2026-12-20: 필수 Ubuntu/Python 3.12 stdio 시험은 1.1.0 및 해시 고정 의존성으로 구성함. 0.22.1은 격리된 stdio 참고 시험만 유지(HTTP/SSE 금지). 최신 버전 주간 시험은 호환성 감지임. 별도 dependency-audit 잡은 해시 고정 목록의 알려진 취약점만 확인하며 실제 설치 시스템·앱·터널 권한 검증은 아님. 오프라인 시험은 임베딩 다운로드 제한이지 OS 네트워크 차단이 아님.
 
 ## 편의 기능 현황
 
@@ -49,8 +51,8 @@
 | 설정 병합 도구 | 구현됨 | 실제 검증됨: 임시 파일에서 미리보기·적용·재실행·충돌·손상/비정상 구조·백업 복구·심볼릭 링크·CRLF·BOM | 실제 사용자 설정 파일에는 적용하지 않음 |
 | Codex·Claude Code·Claude Desktop·ChatGPT·dots 연결 | 예시 구현됨 | 작성자 환경 기록(재현 불가): 2026-10-04~05 실제 채팅 검증 (`verification.md`) | 이번 작업에서 재실행하지 않음 |
 | MCP stdio 계층 (도구 목록·한글 검색·필터·읽기·쓰기·수정·재조회) | — | 실제 검증됨 (2026-10-22, 임시 데모, 11/11) | 채팅 속 AI의 동작과 별개 |
-| GitHub Actions 단위 테스트 | 구현됨 (`.github/workflows/ci.yml`: Ubuntu·Windows × Python 3.11·3.13) | 실제 검증됨: 2026-10-22 첫 실행 4개 잡 통과. 로컬 검증 환경인 macOS는 러너 비용 때문에 CI에서 제외하고 로컬에서만 검증 (Ubuntu·Windows 잡은 이식성 점검이며 지원 보장이 아님) | Basic Memory를 설치하는 시험은 CI에서 실행하지 않음 |
-| Basic Memory 연동 CI (`integration` 잡) | 구현됨 (`.github/workflows/ci.yml`: Ubuntu+0.22.1 필수, Windows+0.22.1·Ubuntu+최신 버전 실험적) | 실제 검증됨: 2026-10-22 Ubuntu·Windows + 0.22.1 모두 격리 재현 15/15, 오프라인 흉내 14통과+경고 1, MCP 계층 11/11. 최신 버전(0.23.2, 실험적)은 CI 첫 실행의 오프라인 흉내 단계에서 실패해 원인(임베딩 실패 시 reindex 종료 코드 차이, mcp SDK 2.x의 필드명 is_error)을 찾아 스크립트를 고쳤고, 고친 뒤 CI에서 같은 수치(15/15, 14+경고 1, 11/11)로 통과 | Codex·Claude·ChatGPT 클라이언트 연결과 실사용은 CI가 확인하지 않음 |
+| GitHub Actions 단위 테스트 | 구현됨 (`.github/workflows/ci.yml`: Ubuntu·Windows × Python 3.11·3.13) | 실제 검증됨: 2026-10-22 첫 실행 4개 잡 통과. 로컬 검증 환경인 macOS는 러너 비용 때문에 CI에서 제외하고 로컬에서만 검증 (Ubuntu·Windows 잡은 이식성 점검이며 지원 보장이 아님) | 단위 테스트 잡에서는 Basic Memory를 설치하지 않음 |
+| Basic Memory 연동 CI (`integration` 잡) | 구현됨 (`.github/workflows/ci.yml`: Ubuntu+1.1.0 필수, Ubuntu·Windows+0.22.1 및 Ubuntu+최신 버전 참고) | 실제 검증됨: 2026-10-22 Ubuntu·Windows + 0.22.1 모두 격리 재현 15/15, 오프라인 흉내 14통과+경고 1, MCP 계층 11/11. 최신 버전(0.23.2, 실험적)은 CI 첫 실행의 오프라인 흉내 단계에서 실패해 원인(임베딩 실패 시 reindex 종료 코드 차이, mcp SDK 2.x의 필드명 is_error)을 찾아 스크립트를 고쳤고, 고친 뒤 CI에서 같은 수치(15/15, 14+경고 1, 11/11)로 통과 | Codex·Claude·ChatGPT 클라이언트 연결과 실사용은 CI가 확인하지 않음 |
 | 첫 사용자 설치 흐름(`quickstart.md`) | 구현됨 | 일부 검증: 등록→검사→병합→재조회를 임시 환경에서 실행. 새 컴퓨터에서의 처음부터 설치는 미검증 | |
 | 백업·복구·제거 안내 | 문서 | 일부 검증: 설정 백업 복구, 노트 삭제 후 복구·`reindex`, 프로젝트 해제 시 파일 보존을 임시 환경에서 확인. 업데이트 절차는 문서만 있음 | |
 | macOS LaunchAgent 예시 | 구현됨 | 작성자 환경 기록(재현 불가): 2026-10 등록·재실행 확인. 실제 재부팅은 미수행 | |

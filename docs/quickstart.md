@@ -18,7 +18,7 @@
 
 - Basic Memory는 Python 3.12 이상, 이 저장소의 보조 스크립트는 Python 3.11 이상이 필요합니다.
 - `python3`가 구버전이면 설치된 최신 인터프리터(예: `python3.12`)로 명령을 실행하세요.
-- 현재 격리 호환성 검증 버전은 Basic Memory 1.0.0입니다. 0.22.1은 이전 설치·CI 검증 버전입니다.
+- 과거 격리 호환성 검증은 Basic Memory 1.0.0에서 수행했고 현재 필수 CI는 1.1.0입니다. 0.22.1은 과거 stdio 호환성 참고용이며 HTTP/SSE 서버로 사용하지 마세요.
 - 버전 고정 설치 예시: `uv tool install basic-memory==1.0.0` 또는 `pip install basic-memory==1.0.0`. 이번 1.0 시험은 이미 설치된 패키지로 진행했으며 새 설치 명령 자체는 실행하지 않았습니다.
 
 [버전별 검증 결과](basic-memory-compatibility.md)

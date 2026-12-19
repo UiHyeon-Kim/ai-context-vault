@@ -5,7 +5,7 @@
 basic-memory 실행 파일의 shebang이 가리키는 Python(uv/pipx 설치 기준)으로 자동 재실행한다.
 찾지 못하면 그 Python을 직접 지정해 실행한다:  <basic-memory의 python> scripts/mcp_stdio_check.py
 
-격리: 임시 HOME / BASIC_MEMORY_CONFIG_DIR / Vault 사본만 쓰고 호출자의 BASIC_MEMORY_* 환경변수는 지운다. 실제 설정은 읽지도 쓰지도 않는다.
+격리: 임시 HOME / BASIC_MEMORY_CONFIG_DIR / Vault 사본만 쓰고 호출자 환경은 실행 필수 변수만 허용한다. 실제 설정은 읽지도 쓰지도 않는다.
 문서화된 현재 요약 검색 레시피(0.x: search_type/metadata_filters, 1.0: mode/filters)도 여기서 확인한다.
 설치된 Basic Memory 버전과 실제 MCP 도구 목록이 다르면 실패한다. ChatGPT에 캐시된 플러그인 스키마는 별도 확인해야 한다.
 이것은 'MCP 호출이 된다'는 확인이며 채팅 속 AI가 지침을 따르는지는 별개다.
@@ -33,7 +33,7 @@ HISTORY_TITLE = "2026-01-05-검색-검증"
 
 
 def isolated_env(cfg: Path, home: Path) -> dict:
-    """'격리' 실행용 환경. 호출자의 BASIC_MEMORY_*·HF_HUB_OFFLINE을 지우고 임시 HOME·설정 폴더만 가리키게 한다."""
+    """데모 CLI와 동일한 환경변수 허용 목록을 사용한다."""
     return demo_env(cfg, home)
 
 
@@ -71,10 +71,11 @@ def titles_of(result) -> list[str]:
         return []
 
 
-def tool_contract(major: int, exposed: set[str]) -> tuple[bool, str]:
+def tool_contract(major: int, exposed: set[str], minor: int = 0) -> tuple[bool, str]:
     """설치 버전과 실제 MCP 도구 이름을 대조한다. 서버 도구 목록만 검사하며 클라이언트 캐시는 알 수 없다."""
     legacy = {"search_notes", "read_note", "write_note", "edit_note"}
-    current = {"bm_search", "bm_read", "bm_write", "bm_edit"}
+    current = {"bm_search", "bm_read", "bm_write", "bm_edit",
+               "bm_project_list" if (major, minor) >= (1, 1) else "bm_project"}
     expected = current if major >= 1 else legacy
     missing = expected - exposed
     obsolete = (legacy & exposed) if major >= 1 else set()
@@ -83,7 +84,7 @@ def tool_contract(major: int, exposed: set[str]) -> tuple[bool, str]:
         problems.append("필수 도구 누락: " + ", ".join(sorted(missing)))
     if obsolete:
         problems.append("1.0 서버에 구형 도구 노출: " + ", ".join(sorted(obsolete)))
-    return not problems, "; ".join(problems) if problems else f"필수 4종 확인 / 전체 {len(exposed)}개"
+    return not problems, "; ".join(problems) if problems else f"필수 {len(expected)}종 확인 / 전체 {len(exposed)}개"
 
 
 def tool_call(name: str, args: dict, modern: bool) -> tuple[str, dict]:
@@ -116,11 +117,11 @@ async def run_checks(offline: bool = False) -> int:
         if offline:
             env["HF_HUB_OFFLINE"] = "1"
         version = subprocess.run([exe, "--version"], env=env, capture_output=True, text=True, check=True, timeout=60)
-        match = re.search(r"version:\s*(\d+)\.", version.stdout)
+        match = re.search(r"version:\s*(\d+)\.(\d+)", version.stdout)
         if not match:
             raise RuntimeError("Basic Memory 버전을 확인할 수 없음")
         print(version.stdout.strip())
-        major = int(match.group(1))
+        major, minor = map(int, match.groups())
         modern = major >= 1
         subprocess.run([exe, "project", "add", PROJECT, str(vault), "--local", *(["--no-wait"] if modern else [])],
                        env=env, capture_output=True, check=True, timeout=600)
@@ -130,7 +131,7 @@ async def run_checks(offline: bool = False) -> int:
             async with ClientSession(r, w) as s:
                 await s.initialize()
                 names = {t.name for t in (await s.list_tools()).tools}
-                contract_ok, contract_detail = tool_contract(major, names)
+                contract_ok, contract_detail = tool_contract(major, names, minor)
                 step("MCP 도구 계약(설치된 Basic Memory 버전 기준)", contract_ok, contract_detail)
                 if not contract_ok:
                     raise RuntimeError("설치된 Basic Memory 버전과 MCP 도구 목록 불일치")
@@ -197,7 +198,11 @@ def main() -> int:
         py = find_basic_memory_python()
         if py and os.environ.get("AICV_REEXEC") != "1" and Path(py).resolve() != Path(sys.executable).resolve():
             print(f"현재 Python에 mcp가 없어 Basic Memory의 Python으로 다시 실행: {py}")
-            return subprocess.call([py, __file__, *sys.argv[1:]], env={**os.environ, "AICV_REEXEC": "1"})
+            with tempfile.TemporaryDirectory(prefix="aicv-reexec-") as d:
+                home = Path(d) / "home"
+                home.mkdir()
+                env = {**isolated_env(Path(d) / "cfg", home), "AICV_REEXEC": "1"}
+                return subprocess.call([py, __file__, *sys.argv[1:]], env=env)
         print("mcp 패키지를 찾을 수 없음. Basic Memory가 설치된 Python으로 직접 실행하세요: <basic-memory의 python> scripts/mcp_stdio_check.py")
         return 2
     return asyncio.run(run_checks(offline=args.offline))

@@ -28,8 +28,10 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
       - name: Unit tests
@@ -37,7 +39,7 @@ jobs:
 
   integration:
     # Basic Memory를 실제로 설치해 scripts/demo_roundtrip.py와 scripts/mcp_stdio_check.py를 실행한다.
-    # 1.0.0(Ubuntu)을 필수 계약으로 검증한다. 구버전 및 PR의 latest는 참고 시험이다.
+    # 1.1.0(Ubuntu)을 필수 계약으로 검증한다. 구버전 및 PR의 latest는 참고 시험이다.
     # 주간 예약 실행에서 latest 실패는 워크플로 실패로 보고해 호환성 변화를 알린다.
     name: integration (${{ matrix.os }}, basic-memory ${{ matrix.bm }})
     runs-on: ${{ matrix.os }}
@@ -47,23 +49,51 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, bm: "1.0.0", experimental: false }
+          - { os: ubuntu-latest, bm: "1.1.0", experimental: false }
           - { os: ubuntu-latest, bm: "0.22.1", experimental: true }
           - { os: windows-latest, bm: "0.22.1", experimental: true }
           - { os: ubuntu-latest, bm: "latest", experimental: true }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Install Basic Memory
         shell: bash
         run: |
-          if [ "${{ matrix.bm }}" = "latest" ]; then spec="basic-memory"; else spec="basic-memory==${{ matrix.bm }}"; fi
-          python -m pip install "$spec"
+          if [ "${{ matrix.bm }}" = "1.1.0" ]; then
+            python -m pip install --require-hashes --only-binary=:all: -r requirements/basic-memory-linux-py312.txt
+          elif [ "${{ matrix.bm }}" = "latest" ]; then
+            python -m pip install basic-memory
+          else
+            # 역사적 stdio 호환성만 시험 (HTTP/SSE에서 사용 금지)
+            python -m pip install "basic-memory==${{ matrix.bm }}"
+          fi
           basic-memory --version
       - name: 격리 재현 (텍스트 검색·기록, 오프라인)
         run: python scripts/demo_roundtrip.py --offline
       - name: MCP stdio 계층 (오프라인)
         if: ${{ !cancelled() }}
         run: python scripts/mcp_stdio_check.py --offline
+
+  dependency-audit:
+    name: pinned dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install hash-pinned audit tool
+        run: python -m pip install --require-hashes --only-binary=:all: -r requirements/pip-audit-linux-py312.txt
+      - name: Audit pinned dependencies (known advisories only)
+        shell: bash
+        run: |
+          for lock in requirements/*-py312.txt; do
+            python -m pip_audit -r "$lock" --require-hashes --disable-pip
+          done

@@ -10,7 +10,7 @@ AI가 지침을 따르는지는 검증하지 않는다.
 
 --offline: 임베딩 모델을 받을 수 없는 환경을 흉내낸다(HF_HUB_OFFLINE=1).
   이때 텍스트 검색은 통과해야 하고 기본(hybrid) 검색은 WARN이 정상이다.
-호출자의 BASIC_MEMORY_* 환경변수는 지우고 실행한다(예: 기본 검색 유형을 text로 바꿔 둔 환경에서도 hybrid 단계가 그대로 시험된다).
+호출자 환경은 실행에 필요한 변수만 허용한다. --offline은 모델 다운로드 제한이며 OS 네트워크 샌드박스는 아니다.
 참고: 첫 실행에서 Basic Memory가 의미 검색용 임베딩 모델을 Hugging Face에서 내려받는다
 (격리 HOME이라 매 실행마다 다시 받으므로 수십 초 걸린다).
 종료 코드: FAIL이 하나라도 있으면 1, WARN은 실패가 아니다.
@@ -39,12 +39,14 @@ HISTORY_TITLE = "2026-01-05-검색-검증"
 
 
 def isolated_env(cfg: Path, home: Path, offline: bool = False) -> dict:
-    """'격리' 실행용 환경. 호출자의 BASIC_MEMORY_*(기본 검색 유형, 홈 폴더 등)와 HF_HUB_OFFLINE을 지워
-    사용자 설정이 시험 결과에 섞이지 않게 하고, 임시 HOME·설정 폴더만 가리키게 한다."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("BASIC_MEMORY_") and k != "HF_HUB_OFFLINE"}
+    """실행에 필요한 OS 변수만 상속하고 인증·DB·프록시·Python 주입 환경은 제외한다."""
+    allowed = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE",
+               "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ"}
+    env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
     env.update(HOME=str(home), USERPROFILE=str(home), BASIC_MEMORY_CONFIG_DIR=str(cfg), PYTHONIOENCODING="utf-8",
                XDG_CONFIG_HOME=str(home / ".config"), XDG_CACHE_HOME=str(home / ".cache"),
-               HF_HOME=str(home / ".cache" / "huggingface"), BASIC_MEMORY_AUTO_UPDATE="false")
+               HF_HOME=str(home / ".cache" / "huggingface"), BASIC_MEMORY_AUTO_UPDATE="false",
+               APPDATA=str(home / ".config"), LOCALAPPDATA=str(home / ".cache"))
     if offline:
         env["HF_HUB_OFFLINE"] = "1"
     return env

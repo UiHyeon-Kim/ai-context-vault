@@ -479,9 +479,13 @@ class VersionDriftTests(unittest.TestCase):
 
     def test_MCP_도구계약을_설치_버전과_대조한다(self):
         old = {"search_notes", "read_note", "write_note", "edit_note"}
-        new = {"bm_search", "bm_read", "bm_write", "bm_edit"}
+        new = {"bm_search", "bm_read", "bm_write", "bm_edit", "bm_project"}
         self.assertTrue(mcs.tool_contract(0, old)[0])
         self.assertTrue(mcs.tool_contract(1, new)[0])
+        self.assertFalse(mcs.tool_contract(1, new - {"bm_project"})[0])
+        split = (new - {"bm_project"}) | {"bm_project_list"}
+        self.assertTrue(mcs.tool_contract(1, split, 1)[0])
+        self.assertFalse(mcs.tool_contract(1, new, 1)[0])
         self.assertFalse(mcs.tool_contract(1, old)[0])
         self.assertIn("bm_read", mcs.tool_contract(1, old)[1])
         self.assertFalse(mcs.tool_contract(1, old | new)[0])
@@ -505,6 +509,17 @@ class IsolationTests(unittest.TestCase):
                 self.assertEqual(env["XDG_CONFIG_HOME"], str(home / ".config"))
                 self.assertEqual(env["XDG_CACHE_HOME"], str(home / ".cache"))
                 self.assertEqual(env["HF_HOME"], str(home / ".cache" / "huggingface"))
+
+    def test_isolated_env_drops_credentials_and_other_injection_variables(self):
+        sensitive = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "HF_TOKEN", "DATABASE_URL",
+                     "HTTPS_PROXY", "http_proxy", "GITHUB_TOKEN", "PYTHONPATH", "LD_PRELOAD",
+                     "AZURE_CLIENT_SECRET", "FASTMCP_HTTP_ALLOWED_ORIGINS", "LOGFIRE_TOKEN")
+        cfg, home = Path("cfg-dir"), Path("home-dir")
+        with mock.patch.dict(os.environ, {**dict.fromkeys(sensitive, "synthetic"), "PATH": "test-bin"}):
+            for env in (dr.isolated_env(cfg, home, offline=True), mcs.isolated_env(cfg, home)):
+                self.assertTrue(set(sensitive).isdisjoint(env))
+                self.assertEqual(env["PATH"], "test-bin")
+                self.assertEqual(env["APPDATA"], str(home / ".config"))
 
     def test_isolated_env_drops_callers_basic_memory_settings(self):
         leaked = {"BASIC_MEMORY_DEFAULT_SEARCH_TYPE": "text", "BASIC_MEMORY_HOME": "/real/notes", "HF_HUB_OFFLINE": "1"}
@@ -603,10 +618,13 @@ class RepoConsistencyTests(unittest.TestCase):
     def test_ci_installs_the_basic_memory_version_the_docs_say_was_verified(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         pinned = re.findall(r'\{ os: ubuntu-latest, bm: "(\d+\.\d+\.\d+)", experimental: false \}', ci)
-        self.assertEqual(pinned, ["1.0.0"], "필수 Ubuntu 연동 테스트는 Basic Memory 1.0.0")
+        self.assertEqual(pinned, ["1.1.0"], "필수 Ubuntu 연동 테스트는 Basic Memory 1.1.0")
         version = pinned[0]
-        for rel in ("README.md", "docs/status.md"):
-            self.assertIn(f"Basic Memory {version}", (ROOT / rel).read_text(encoding="utf-8"), rel)
+        for rel in ("README.md", "README.en.md", "docs/status.md"):
+            doc = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn(f"Basic Memory {version}", doc, rel)
+            self.assertNotIn("CI의 고정 연동 시험 대상은 Basic Memory 0.22.1", doc, rel)
+            self.assertNotIn("CI pins Basic Memory 0.22.1 for its required integration test", doc, rel)
 
     def test_license_is_mit_and_linked_from_readme(self):
         lic = (ROOT / "LICENSE").read_text(encoding="utf-8")

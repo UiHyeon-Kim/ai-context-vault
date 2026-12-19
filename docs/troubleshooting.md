@@ -22,10 +22,10 @@
 
 2026-11-15 ChatGPT에서 구형 도구 23개(`read_note`, `search_notes` 등)가 노출됐으나 실제 호출은 `Unknown tool: 'read_note'`로 실패한 사례가 있다. 플러그인 새로고침 이후 같은 대화에서 `bm_*` 도구 12개로 바뀌고 읽기·검색·기록·수정·재조회가 성공했다. **스키마 갱신 시점과 원격 캐시 동작은 확인하지 못했다.**
 
-1. `basic-memory --version`으로 실제 서버 버전을 확인한다. 1.0이면 주요 MCP 도구는 `bm_project`, `bm_read`, `bm_search`, `bm_write`, `bm_edit`이다. 0.x의 `read_note`·`search_notes`와 호출 인자도 다르다.
+1. `basic-memory --version`으로 실제 서버 버전을 확인한다. 1.0이면 주요 MCP 도구는 `bm_project`, `bm_read`, `bm_search`, `bm_write`, `bm_edit`이다. 1.1에서는 프로젝트 목록이 `bm_project_list`로 분리됐다. 0.x의 `read_note`·`search_notes`와 호출 인자도 다르다.
 2. `python scripts/mcp_stdio_check.py --offline`로 **격리된 새 서버의** 도구 목록과 버전 일치, 읽기·검색·쓰기·수정을 검증한다. 실제 터널·ChatGPT 등록 정보까지 검사하는 명령은 아니다.
 3. ChatGPT 플러그인의 도구 목록을 새로고침하고 새 채팅에서 도구 이름을 다시 확인한다. 1.0 서버인데 여전히 구형 이름만 나오면 실제 터널 연결 대상, 플러그인 등록 스키마와 재등록 여부를 점검한다.
-4. `bm_project(command=list)` → `bm_read(README.md, project=ai-vault)` → `bm_search(mode=text, project=ai-vault)` 순서로 읽기를 검증한다. 쓰기는 운영 규칙에 맞춰 테스트 노트만 사용하고 최종 재조회한다.
+4. `bm_project(command=list)` (1.0) 또는 `bm_project_list` (1.1) → `bm_read(README.md, project=ai-vault)` → `bm_search(mode=text, project=ai-vault)` 순서로 읽기를 검증한다. 쓰기는 운영 규칙에 맞춰 테스트 노트만 사용하고 최종 재조회한다.
 5. 구형 도구 목록이 남는 현상을 자동 업데이트 성공으로 간주하지 않는다. 서버의 도구 목록·클라이언트의 도구 목록과 오류 시각을 구분해 기록하고, 기존 노트에 대한 쓰기 재시도는 금지한다.
 
 CI의 MCP 도구 계약 테스트는 **서버 측 버전 불일치**를 검출하지만, ChatGPT가 이전 도구 스키마를 계속 노출하는지까지는 알 수 없다. 서버 자체 정상과 실제 채팅 연결 성공을 구별한다.
