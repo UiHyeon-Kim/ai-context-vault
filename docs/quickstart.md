@@ -18,7 +18,7 @@
 
 - Basic Memory는 Python 3.12 이상, 이 저장소의 보조 스크립트는 Python 3.11 이상이 필요합니다.
 - `python3`가 구버전이면 설치된 최신 인터프리터(예: `python3.12`)로 명령을 실행하세요.
-- 현재 격리 호환성 검증 버전은 Basic Memory 1.0.0입니다. 0.22.1은 이전 설치·CI 검증 버전입니다.
+- 과거 격리 호환성 검증은 Basic Memory 1.0.0에서 수행했고 현재 필수 CI는 1.1.0입니다. 0.22.1은 과거 stdio 호환성 참고용이며 HTTP/SSE 서버로 사용하지 마세요.
 - 버전 고정 설치 예시: `uv tool install basic-memory==1.0.0` 또는 `pip install basic-memory==1.0.0`. 이번 1.0 시험은 이미 설치된 패키지로 진행했으며 새 설치 명령 자체는 실행하지 않았습니다.
 
 [버전별 검증 결과](basic-memory-compatibility.md)
@@ -106,7 +106,16 @@ macOS 경로는 `~/Library/Application Support/Claude/claude_desktop_config.json
 <details>
 <summary>ChatGPT·dots</summary>
 
-[원격 연결 안내](setup.md)의 터널 절차를 따르세요. 이번 수정에서는 원격 연결을 재검증하지 않았습니다.
+[원격 연결 안내](setup.md)의 터널 절차를 따르세요. ChatGPT 연결에서 Basic Memory 1.0을 사용하면 `bm_read`, `bm_search` 등 `bm_*` 도구가 보여야 합니다.
+구형 `read_note` 등이 계속 표시되거나 `Unknown tool` 오류가 나면 플러그인 도구 목록을 새로고침하고 새 채팅에서 확인하세요.
+로컬 버전 확인과 격리 MCP 검사는 아래 명령으로 할 수 있으며 **원격 터널·ChatGPT 등록 정보의 정상 동작을 보장하지는 않습니다.**
+
+```sh
+basic-memory --version
+python3 scripts/mcp_stdio_check.py --offline
+```
+
+[도구명 불일치 해결 절차](troubleshooting.md#basic-memory-10-전환-후-unknown-tool)
 
 </details>
 

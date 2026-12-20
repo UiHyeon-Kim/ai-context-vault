@@ -97,7 +97,7 @@ flowchart TB
 ```
 
 Historical connection records cover Codex, Claude Code, Claude Desktop, ChatGPT, and dots. Other assistants require individual tests.
-Basic Memory 1.0.0 text search, writes, edits, and readback were verified in a temporary macOS environment. Online semantic search was outside that test. CI pins Basic Memory 0.22.1 for its required integration test; the latest-version test is experimental.
+Basic Memory 1.0.0 text search, writes, edits, and readback were verified in a temporary macOS environment. Online semantic search was outside that test. CI requires Basic Memory 1.1.0 for stdio integration; latest and 0.22.1 are reference tests. Never use the vulnerable 0.22.1 release for HTTP/SSE.
 [1.0 compatibility](docs/basic-memory-compatibility.md) · [Setup verification](docs/setup-skill-verification.md) · [Historical connections](docs/verification.md) · [Chat verification](docs/chat-verification.md) · [Feature scope](docs/status.md)
 
 </details>
