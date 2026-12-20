@@ -93,7 +93,7 @@ flowchart TB
 ```
 
 Codex·Claude Code·Claude Desktop·ChatGPT·dots의 기존 연결 기록이 있습니다. 다른 AI는 개별 시험이 필요합니다.
-Basic Memory 1.0.0의 텍스트 검색·저장·수정·재조회를 macOS 임시 환경에서 확인했습니다. 온라인 의미 검색은 이번 검증에 포함하지 않았습니다. CI의 고정 연동 시험 대상은 Basic Memory 0.22.1이며 최신 버전은 실험적입니다.
+Basic Memory 1.0.0의 텍스트 검색·저장·수정·재조회를 macOS 임시 환경에서 확인했습니다. 온라인 의미 검색은 이번 검증에 포함하지 않았습니다. CI의 필수 stdio 연동 대상은 Basic Memory 1.1.0이며 최신 버전과 0.22.1은 참고 시험입니다. 0.22.1은 취약한 구버전이므로 HTTP/SSE 서버에 사용하지 마세요.
 [1.0 호환성](docs/basic-memory-compatibility.md) · [초기 설정 검증](docs/setup-skill-verification.md) · [기존 연결 기록](docs/verification.md) · [실제 채팅 검증](docs/chat-verification.md) · [기능별 범위](docs/status.md)
 
 </details>
