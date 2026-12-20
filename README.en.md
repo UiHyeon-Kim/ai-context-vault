@@ -44,6 +44,8 @@ cd ai-context-vault
 2. **Register instructions once** — Use the [setup guide](docs/agent-setup.md) to choose the assistant, Vault, alias, scope, and save policy. The default is **save only when requested**.
 3. **Verify** — In a new chat, ask “Record the connection test result in Vault,” then “Read the note you just saved.”
 
+If multiple AI clients lead to repeated Basic Memory processes, consider the optional [shared HTTP server setup](docs/shared-http.md) (Korean). This setup was observed in a macOS deployment; the existing stdio setup remains available.
+
 The setup skill prepares rules for your assistant's instruction file or user instructions. Cloning this repository alone does not connect the tools or register those rules.
 
 > Documents and templates can be used on Windows, macOS, and Linux. Connection examples use macOS; actual client connections on Windows and Linux remain unverified. [Environment-specific verification](docs/status.md#지원-환경)

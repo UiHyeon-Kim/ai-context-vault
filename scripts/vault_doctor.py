@@ -6,6 +6,7 @@
 
 --config에는 MCP 설정(JSON/TOML), 터널 프로필(JSON), LaunchAgent plist를 줄 수 있다.
 검사만 하고 아무것도 수정·실행하지 않는다 (basic-memory는 --version만 호출).
+공유 HTTP/중계 예시는 정적 검사이며 실제 연결·권한을 시험하지 않는다.
 키 파일은 존재와 권한만 보고 내용은 읽지 않으며, 비밀값처럼 보이는 문자열은 값 없이 위치·종류만 알린다.
 종료 코드: 0 = 오류 없음(경고 가능), 1 = 오류 있음.
 """
@@ -26,6 +27,7 @@ import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PLACEHOLDERS = ("/ABSOLUTE/PATH", "REPLACE_WITH", "C:\\ABSOLUTE")
 # 값은 출력하지 않고 종류와 위치만 보고한다.
@@ -128,8 +130,8 @@ def _project_arg(args: list) -> tuple[bool, str | None]:
 
 
 def _check_command(r: Report, name: str, cmd: str, args: list, project: str) -> None:
-    if not cmd:
-        r.err(f"{name}: command 누락")
+    if not isinstance(cmd, str) or not cmd:
+        r.err(f"{name}: command 누락 또는 형식 오류")
     elif not _exists_unless_placeholder(cmd):
         r.err(f"{name}: command 경로가 존재하지 않음: {cmd}")
     found, got = _project_arg(args)
@@ -144,14 +146,66 @@ def _check_parent_dir(r: Report, name: str, label: str, value: object) -> None:
         r.warn(f"{name}: {label}의 상위 폴더가 없음 → 실행 전에 만들어 둘 것: {Path(value).parent}")
 
 
+def _check_http_url(r: Report, name: str, url: object) -> None:
+    """공유 HTTP 예시의 로컬 주소만 허용한다. 요청을 보내거나 값을 출력하지 않는다."""
+    try:
+        parsed = urlsplit(url) if isinstance(url, str) else None
+        valid = (parsed is not None and parsed.scheme == "http" and parsed.hostname == "127.0.0.1"
+                 and parsed.port is not None and 0 < parsed.port <= 65535
+                 and parsed.path == "/mcp" and parsed.username is None and parsed.password is None
+                 and not parsed.query and not parsed.fragment and not any(c.isspace() or ord(c) < 32 for c in url))
+    except ValueError:
+        valid = False
+    if not valid:
+        r.err(f"{name}: 공유 HTTP URL은 http://127.0.0.1:<port>/mcp 형식이어야 함 (값은 출력하지 않음)")
+    else:
+        r.ok(f"{name}: 공유 HTTP 루프백 주소 형식 정상")
+        r.warn(f"{name}: 실제 서버의 프로젝트 제한·도구 권한·연결은 별도 검증 필요")
+
+
+def _check_log_permissions(r: Report, name: str, value: object) -> None:
+    if os.name != "posix" or not isinstance(value, str) or any(p in value for p in PLACEHOLDERS):
+        return
+    path = Path(value)
+    if path.exists() and path.stat().st_mode & 0o077:
+        r.warn(f"{name}: 기존 로그 파일 권한이 넓음 (0600 권장)")
+    if path.parent.is_dir() and path.parent.stat().st_mode & 0o077:
+        r.warn(f"{name}: 로그 디렉터리 권한이 넓음 (0700 권장)")
+
+
 def _check_mcp_servers(r: Report, name: str, data: object, key: str, project: str) -> None:
     servers = data.get(key) if isinstance(data, dict) else None
     server = servers.get("basic-memory") if isinstance(servers, dict) else None
     if not isinstance(server, dict):
         r.err(f"{name}: basic-memory 서버 항목이 없음 (찾은 위치: {key}). 프로젝트별(local) 범위에만 등록됐다면 이 검사는 찾지 못함")
         return
+    if "url" in server:
+        if "command" in server or "args" in server:
+            r.err(f"{name}: HTTP URL과 stdio command/args를 동시에 설정할 수 없음")
+        _check_http_url(r, name, server["url"])
+        return
     args = server.get("args", [])
-    _check_command(r, name, server.get("command", ""), args if isinstance(args, list) else [], project)
+    args = args if isinstance(args, list) else []
+    cmd = server.get("command", "")
+    # 저장소의 env -i 중계 예시만 식별하며 임의 명령은 실행하지 않는다.
+    if cmd == "/usr/bin/env" and any(isinstance(a, str) and Path(a).name == "mcp-proxy" for a in args):
+        if (len(args) != 7 or args[0] != "-i" or
+                not isinstance(args[1], str) or not args[1].startswith("HOME=") or
+                args[2:4] != ["PATH=/usr/bin:/bin", "LANG=en_US.UTF-8"] or
+                not isinstance(args[4], str) or Path(args[4]).name != "mcp-proxy" or
+                args[5] != "--transport=streamablehttp"):
+            r.err(f"{name}: 중계 인수는 env -i 및 전용 HOME을 사용하는 예시와 일치해야 함")
+            return
+        if not Path(args[4]).is_absolute() or not _exists_unless_placeholder(args[4]):
+            r.err(f"{name}: 중계 실행 파일의 절대 경로 확인 필요")
+        home = Path(args[1][5:])
+        if not home.is_absolute() or not home.is_dir():
+            r.err(f"{name}: 중계 HOME의 절대 경로 및 디렉터리 확인 필요")
+        elif os.name == "posix" and home.stat().st_mode & 0o077:
+            r.warn(f"{name}: 중계 HOME 권한이 넓음 (0700 권장)")
+        _check_http_url(r, name, args[-1])
+        return
+    _check_command(r, name, cmd, args, project)
 
 
 def _check_tunnel(r: Report, name: str, data: dict, project: str) -> None:
@@ -171,29 +225,64 @@ def _check_tunnel(r: Report, name: str, data: dict, project: str) -> None:
         r.warn(f"{name}: api_key가 file: 참조가 아님. 키 값이 설정 파일에 직접 들어 있다면 공개 저장소에 올리지 말 것(값은 출력하지 않음)")
     else:
         r.err(f"{name}: control_plane.api_key 누락")
-    cmds = data.get("mcp", {}).get("commands", []) if isinstance(data.get("mcp"), dict) else []
-    if not cmds:
-        r.err(f"{name}: mcp.commands 누락")
-    for c in cmds if isinstance(cmds, list) else []:
-        line = c.get("command", "") if isinstance(c, dict) else ""
-        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] == '"' else p
-                 for p in (shlex.split(line, posix=(os.name != "nt")) if line else [])]
-        _check_command(r, name, parts[0] if parts else "", parts[1:], project)
-    _check_parent_dir(r, name, "log.file", (data.get("log") or {}).get("file"))
-    _check_parent_dir(r, name, "health.url_file", (data.get("health") or {}).get("url_file"))
+    mcp = data.get("mcp") if isinstance(data.get("mcp"), dict) else {}
+    channels = set()
+    for field in ("commands", "server_urls"):
+        entries = mcp.get(field, [])
+        if not isinstance(entries, list):
+            r.err(f"{name}: mcp.{field}는 목록이어야 함")
+            continue
+        for entry in entries:
+            channel = entry.get("channel") if isinstance(entry, dict) else None
+            if not isinstance(channel, str) or not channel:
+                r.err(f"{name}: mcp.{field} 채널 누락")
+                continue
+            if channel in channels:
+                r.err(f"{name}: MCP 채널 중복")
+            channels.add(channel)
+            if field == "server_urls":
+                if channel == "main":
+                    _check_http_url(r, name, entry.get("url"))
+                else:
+                    r.warn(f"{name}: main 이외의 HTTP 채널은 별도 검증 필요")
+            else:
+                line = entry.get("command", "")
+                try:
+                    parts = shlex.split(line, posix=(os.name != "nt")) if isinstance(line, str) else []
+                except ValueError:
+                    r.err(f"{name}: MCP command 구문 오류 (값은 출력하지 않음)")
+                    continue
+                parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] == '"' else p for p in parts]
+                _check_command(r, name, parts[0] if parts else "", parts[1:], project)
+    if "main" not in channels:
+        r.err(f"{name}: MCP main 채널 누락 (commands 또는 server_urls)")
+    log = data.get("log") if isinstance(data.get("log"), dict) else {}
+    health = data.get("health") if isinstance(data.get("health"), dict) else {}
+    _check_parent_dir(r, name, "log.file", log.get("file"))
+    _check_log_permissions(r, name, log.get("file"))
+    _check_parent_dir(r, name, "health.url_file", health.get("url_file"))
 
 
-def _check_plist(r: Report, name: str, data: dict) -> None:
+def _check_plist(r: Report, name: str, data: dict, project: str) -> None:
     prog = data.get("ProgramArguments") or []
     if not prog:
         r.err(f"{name}: ProgramArguments 누락")
     elif not _exists_unless_placeholder(str(prog[0])):
         r.err(f"{name}: 실행 파일이 존재하지 않음: {prog[0]}")
+    if isinstance(prog, list) and "streamable-http" in prog:
+        if "--host" not in prog or prog[prog.index("--host") + 1:prog.index("--host") + 2] != ["127.0.0.1"]:
+            r.err(f"{name}: HTTP LaunchAgent는 127.0.0.1에만 바인딩해야 함")
+        found, selected = _project_arg(prog)
+        if not found or selected != project:
+            r.err(f"{name}: HTTP LaunchAgent의 --project 대상 불일치 또는 누락")
+        if data.get("Umask") != 63:
+            r.warn(f"{name}: HTTP LaunchAgent Umask 077(정수 63) 권장")
     wd = data.get("WorkingDirectory")
     if isinstance(wd, str) and not any(p in wd for p in PLACEHOLDERS) and not Path(wd).is_dir():
         r.err(f"{name}: WorkingDirectory가 존재하지 않음: {wd}")
     for k in ("StandardOutPath", "StandardErrorPath"):
         _check_parent_dir(r, name, k, data.get(k))
+        _check_log_permissions(r, name, data.get(k))
 
 
 def check_config(r: Report, path: Path, project: str) -> None:
@@ -226,7 +315,7 @@ def check_config(r: Report, path: Path, project: str) -> None:
     elif kind == "tunnel":
         _check_tunnel(r, name, data, project)
     else:
-        _check_plist(r, name, data if isinstance(data, dict) else {})
+        _check_plist(r, name, data if isinstance(data, dict) else {}, project)
 
 
 def bm_data_dir(config_dir: str | None) -> Path:
